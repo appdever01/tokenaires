@@ -42,7 +42,7 @@ export const SOURCE_LAUNCH_DATES: Record<AgentSource, string> = {
   zed: '2025-01-01T00:00:00Z',
   devin: '2026-04-01T00:00:00Z',
   'deepseek-harness': '2026-08-12T00:00:00Z',
-  vscode: '2025-01-01T00:00:00Z',
+  vscode: '2026-08-01T00:00:00Z',
 };
 
 export const MODEL_RELEASE_DATES: ReadonlyArray<{
