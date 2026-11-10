@@ -57,6 +57,10 @@ describe('evaluateRecord', () => {
       'deepseek-harness',
       'session-2c78dd9c-1095-4b96-9cd1-ee3dad5c7253:1e706ed0-3b3b-4c9d-ac27-a322069a1ade',
     ],
+    [
+      'vscode',
+      '3cb8431e-3d10-4455-a041-0cbe8166537d:request_96f44ac8-cbf1-4033-9835-5b6f3d5bcc95',
+    ],
   ] as const)('accepts a native %s record id', (source, recordId) => {
     expect(
       evaluateRecord({ ...base, source, recordId, model: 'gemini-3-pro' }, now),
@@ -144,6 +148,22 @@ describe('evaluateRecord', () => {
     ).toBe('before_source_launch');
     expect(
       evaluateRecord({ ...devin, occurredAt: '2026-05-01T00:00:00Z' }, now),
+    ).toBeNull();
+  });
+
+  it('refuses VS Code records older than its agent store launch', () => {
+    const vscode = {
+      ...base,
+      source: 'vscode' as const,
+      recordId:
+        '3cb8431e-3d10-4455-a041-0cbe8166537d:request_96f44ac8-cbf1-4033-9835-5b6f3d5bcc95',
+      model: 'gpt-6-luna',
+    };
+    expect(
+      evaluateRecord({ ...vscode, occurredAt: '2024-12-31T00:00:00Z' }, now),
+    ).toBe('before_source_launch');
+    expect(
+      evaluateRecord({ ...vscode, occurredAt: '2025-02-01T00:00:00Z' }, now),
     ).toBeNull();
   });
 
