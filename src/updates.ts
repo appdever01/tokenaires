@@ -10,6 +10,7 @@ const REGISTRY_URL = 'https://registry.npmjs.org/tokenaires/latest';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const CHECK_TIMEOUT_MS = 2500;
 const RESTART_MARKER = 'TOKENAIRES_UPDATE_RESTART';
+const PROBE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type Installer = 'npm' | 'pnpm' | 'bun';
 
@@ -19,6 +20,7 @@ interface UpdateState {
   latestVersion: string | null;
   installer: Installer | null;
   installPath: string | null;
+  probedAt?: number;
 }
 
 function updateStatePath(ctx: Context): string {
@@ -32,7 +34,8 @@ function parseState(value: string): UpdateState | null {
     if (typeof parsed.latestVersion !== 'string' && parsed.latestVersion !== null) return null;
     const installer = parsed.installer === 'npm' || parsed.installer === 'pnpm' || parsed.installer === 'bun' ? parsed.installer : null;
     const installPath = typeof parsed.installPath === 'string' ? parsed.installPath : null;
-    return { autoUpdate: parsed.autoUpdate, checkedAt: parsed.checkedAt, latestVersion: parsed.latestVersion, installer, installPath };
+    const probedAt = typeof parsed.probedAt === 'number' ? parsed.probedAt : undefined;
+    return { autoUpdate: parsed.autoUpdate, checkedAt: parsed.checkedAt, latestVersion: parsed.latestVersion, installer, installPath, ...(probedAt === undefined ? {} : { probedAt }) };
   } catch {
     return null;
   }
@@ -99,14 +102,16 @@ function samePath(left: string, right: string): boolean {
   return normalizedPath(left).replace(/\/+$/, '') === normalizedPath(right).replace(/\/+$/, '');
 }
 
-async function rememberInstaller(ctx: Context, installer: Installer, scriptPath = ctx.scriptPath): Promise<Installer> {
-  let installedPath = scriptPath;
+function resolvedPath(path: string): string {
   try {
-    installedPath = realpathSync(scriptPath);
+    return realpathSync(path);
   } catch {
-    // Keep the path reported by the package manager if the test or host cannot resolve it.
+    return path;
   }
-  const installPath = packageRoot(installedPath);
+}
+
+async function rememberInstaller(ctx: Context, installer: Installer, scriptPath = ctx.scriptPath): Promise<Installer> {
+  const installPath = packageRoot(resolvedPath(scriptPath));
   const state = await loadState(ctx);
   if (state.installer !== installer || state.installPath !== installPath) {
     await saveState(ctx, { ...state, installer, installPath }).catch(() => undefined);
@@ -124,7 +129,9 @@ export async function findCliInstaller(ctx: Context, args: string[]): Promise<In
 
   const currentPackageRoot = packageRoot(ctx.scriptPath);
   const previousState = await loadState(ctx);
-  if (previousState.installer && previousState.installPath && samePath(previousState.installPath, currentPackageRoot)) return previousState.installer;
+  const sameRoot = previousState.installPath !== null && samePath(previousState.installPath, currentPackageRoot);
+  if (sameRoot && previousState.installer) return previousState.installer;
+  if (sameRoot && previousState.probedAt !== undefined && ctx.now() - previousState.probedAt < PROBE_TTL_MS) return null;
 
   const [npmRoot, pnpmRoot, bunList] = await Promise.all([
     ctx.run('npm', ['root', '--global']).catch(() => null),
@@ -135,6 +142,7 @@ export async function findCliInstaller(ctx: Context, args: string[]): Promise<In
   if (pnpmRoot?.code === 0 && isInsidePackageRoot(ctx.scriptPath, pnpmRoot.stdout.trim(), 'pnpm')) return rememberInstaller(ctx, 'pnpm');
   const bunRoot = bunList?.code === 0 ? bunGlobalRoot(bunList.stdout) : null;
   if (bunRoot && isInsidePackageRoot(ctx.scriptPath, bunRoot, 'bun')) return rememberInstaller(ctx, 'bun');
+  await saveState(ctx, { ...(await loadState(ctx)), installer: null, installPath: currentPackageRoot, probedAt: ctx.now() }).catch(() => undefined);
   return null;
 }
 
@@ -243,7 +251,7 @@ async function runUpdateCheck(ctx: Context, args: string[], installer: Installer
         if (exitCode !== null) return { kind: 'restarted', exitCode };
       }
     } catch {
-      // An unavailable package manager must not prevent the requested sync.
+      return quiet ? { kind: 'none' } : { kind: 'notice', text: `Tokenaires ${latest} is available, but automatic update failed. Update with: ${updateHint(installer)}` };
     }
     if (!quiet) return { kind: 'notice', text: `Tokenaires ${latest} is available, but automatic update failed. Update with: ${updateHint(installer)}` };
     return { kind: 'none' };

@@ -23,10 +23,12 @@ export interface RunResult {
 
 export type Runner = (command: string, args: string[]) => Promise<RunResult>;
 
+const PLAIN_ARGUMENT = /^[\w@.:/=-]+$/;
+
 export function commandInvocation(command: string, args: string[], platform: NodeJS.Platform): { command: string; args: string[] } {
-  const windowsPackageManager = platform === 'win32' && (command === 'npm' || command === 'pnpm');
+  const windowsPackageManager = platform === 'win32' && (command === 'npm' || command === 'pnpm') && args.every((arg) => PLAIN_ARGUMENT.test(arg));
   return windowsPackageManager
-    ? { command: 'cmd.exe', args: ['/d', '/s', '/c', `${command}.cmd ${args.join(' ')}`] }
+    ? { command: 'cmd.exe', args: ['/d', '/s', '/c', [command, ...args].join(' ')] }
     : { command, args };
 }
 

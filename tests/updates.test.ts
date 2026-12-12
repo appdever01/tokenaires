@@ -36,16 +36,44 @@ describe('CLI update checks', () => {
   it('runs Windows package-manager shims through cmd.exe', () => {
     expect(commandInvocation('npm', ['install', '--global', 'tokenaires@latest'], 'win32')).toEqual({
       command: 'cmd.exe',
-      args: ['/d', '/s', '/c', 'npm.cmd install --global tokenaires@latest'],
+      args: ['/d', '/s', '/c', 'npm install --global tokenaires@latest'],
     });
     expect(commandInvocation('pnpm', ['add', '--global', 'tokenaires@latest'], 'win32')).toEqual({
       command: 'cmd.exe',
-      args: ['/d', '/s', '/c', 'pnpm.cmd add --global tokenaires@latest'],
+      args: ['/d', '/s', '/c', 'pnpm add --global tokenaires@latest'],
     });
     expect(commandInvocation('npm', ['install', '--global', 'tokenaires@latest'], 'linux')).toEqual({
       command: 'npm',
       args: ['install', '--global', 'tokenaires@latest'],
     });
+  });
+
+  it('passes arguments with shell characters straight through on Windows', () => {
+    expect(commandInvocation('npm', ['install', 'a & calc'], 'win32')).toEqual({ command: 'npm', args: ['install', 'a & calc'] });
+    expect(commandInvocation('bun', ['add', '--global', 'tokenaires@latest'], 'win32')).toEqual({ command: 'bun', args: ['add', '--global', 'tokenaires@latest'] });
+  });
+
+  it('probes an unrecognized install once a week, not on every sync', async () => {
+    let probes = 0;
+    let clock = Date.parse('2026-12-01T00:00:00Z');
+    const make = () =>
+      testContext({
+        home,
+        env: { XDG_CONFIG_HOME: home },
+        scriptPath: '/home/user/.config/yarn/global/node_modules/tokenaires/dist/cli.js',
+        now: () => clock,
+        run: () => {
+          probes += 1;
+          return Promise.resolve({ code: 1, stdout: '', stderr: '' });
+        },
+      });
+    await expect(findCliInstaller(make(), ['sync'])).resolves.toBeNull();
+    expect(probes).toBe(3);
+    await expect(findCliInstaller(make(), ['sync'])).resolves.toBeNull();
+    expect(probes).toBe(3);
+    clock += 8 * 24 * 60 * 60 * 1000;
+    await expect(findCliInstaller(make(), ['sync'])).resolves.toBeNull();
+    expect(probes).toBe(6);
   });
 
   it('announces a newer version on an interactive sync', async () => {
