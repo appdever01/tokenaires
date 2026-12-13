@@ -19,9 +19,10 @@ import { qwenSource } from '@/sources/qwen';
 import { zcodeSource } from '@/sources/zcode';
 import { zedSource } from '@/sources/zed';
 import { devinSource } from '@/sources/devin';
+import { vscodeSource } from '@/sources/vscode';
 import type { LogSource, SourceContext } from '@/sources/types';
 
-export const LOG_SOURCES: readonly LogSource[] = [claudeSource, codexSource, geminiSource, antigravitySource, openCodeSource, kimiSource, qwenSource, copilotSource, clineSource, rooSource, kiloSource, zcodeSource, zedSource, devinSource, deepseekHarnessSource];
+export const LOG_SOURCES: readonly LogSource[] = [claudeSource, codexSource, geminiSource, antigravitySource, openCodeSource, kimiSource, qwenSource, copilotSource, clineSource, rooSource, kiloSource, zcodeSource, zedSource, devinSource, deepseekHarnessSource, vscodeSource];
 
 export interface ScanOptions {
   env: NodeJS.ProcessEnv;
